@@ -1,0 +1,35 @@
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: terraform-prod-variables  # 👈 Link to your Azure DevOps variable group
+  - name: environment
+    value: 'prod'
+
+stages:
+  - stage: Terraform_Apply
+    displayName: "Provision Azure Infrastructure (Prod)"
+    jobs:
+      - job: TerraformJob
+        displayName: "Run Terraform Pipeline"
+        steps:
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: '1.9.0'
+
+          - script: |
+              echo "Initializing Terraform"
+              terraform init -input=false
+
+              echo "Validating Terraform"
+              terraform validate
+
+              echo "Planning Infrastructure"
+              terraform plan -out=tfplan -input=false                 -var "subscription_id=$(subscriptionId)"                 -var "client_id=$(clientId)"                 -var "client_secret=$(clientSecret)"                 -var "tenant_id=$(tenantId)"                 -var "db_admin_username=$(dbAdminUsername)"                 -var "db_admin_password=$(dbAdminPassword)"                 -var "ssh_public_key_path=$(sshPublicKeyPath)"                 -var "environment=$(environment)"
+
+              echo "Applying Terraform"
+              terraform apply -auto-approve tfplan
+            displayName: "Terraform Init, Plan & Apply"

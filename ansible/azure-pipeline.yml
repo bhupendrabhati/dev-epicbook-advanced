@@ -1,0 +1,65 @@
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+parameters:
+  - name: vmPublicIp
+    displayName: "Enter the Public IP of the VM"
+    type: string
+
+  - name: mysqlFqdn
+    displayName: "Enter the MySQL FQDN"
+    type: string
+
+  - name: mysqlUsername
+    displayName: "Enter the MySQL Username"
+    type: string
+
+  - name: mysqlPassword
+    displayName: "Enter the MySQL Password"
+    type: string
+
+stages:
+  - stage: Deploy_App
+    displayName: "Configure and Deploy EpicBook (Prod)"
+    jobs:
+      - job: AnsibleDeploy
+        displayName: "Run Ansible to Configure VM"
+        steps:
+          - task: DownloadSecureFile@1
+            name: sshkey
+            inputs:
+              secureFile: 'id_rsa'   # Private key uploaded to Secure Files in DevOps
+
+          - script: |
+              sudo apt-get update -y
+              sudo apt-get install -y ansible jq
+              mkdir -p ~/.ssh
+              cp $(sshkey.secureFilePath) ~/.ssh/id_rsa
+              chmod 600 ~/.ssh/id_rsa
+
+              echo "Injecting values into Ansible configs..."
+              VM_IP=${{ parameters.vmPublicIp }}
+              MYSQL_FQDN=${{ parameters.mysqlFqdn }}
+              MYSQL_USER=${{ parameters.mysqlUsername }}
+              MYSQL_PASS=${{ parameters.mysqlPassword }}
+
+              echo "VM IP: $VM_IP"
+              echo "MySQL FQDN: $MYSQL_FQDN"
+              echo "MySQL Username: $MYSQL_USER"
+
+              # Update values in Ansible config files
+              sed -i "s|mysql_host:.*|mysql_host: \"$MYSQL_FQDN\"|g" ansible/group_vars/all.yml
+              sed -i "s|mysql_username:.*|mysql_username: \"$MYSQL_USER\"|g" ansible/group_vars/all.yml
+              sed -i "s|mysql_password:.*|mysql_password: \"$MYSQL_PASS\"|g" ansible/group_vars/all.yml
+              sed -i "s|^.*ansible_host=.*|ansible_host=$VM_IP|g" ansible/inventory.ini
+
+              echo "Updated Ansible configuration files successfully."
+            displayName: "Inject Pipeline Parameters into Ansible Config"
+
+          - script: |
+              echo "Running Ansible Playbook..."
+              ansible-playbook ansible/playbook.yml
+            displayName: "Run Ansible Playbook"
